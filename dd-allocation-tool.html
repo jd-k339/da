@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resource Allocation Analysis</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.5 system-ui;color:#172442;background:#edf2f8;margin:0}
+main{max-width:1240px;margin:auto;padding:32px 20px}h1{line-height:1.15}section{background:white;border-radius:14px;padding:20px;margin:16px 0}
+.controls{display:flex;align-items:end;gap:12px;flex-wrap:wrap}label{display:grid;gap:4px}input,select,button{font:inherit;padding:7px;border:1px solid #aab8cc;border-radius:6px}button{background:#243f79;color:white;cursor:pointer}button:disabled{opacity:.5}.scroll{overflow:auto;max-height:520px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #dae2ee;padding:8px;text-align:left;vertical-align:top}td{min-width:100px;white-space:pre-wrap;overflow-wrap:anywhere}th{background:#e6eefc}canvas{width:100%;max-width:760px;height:auto}summary{cursor:pointer}a{color:#243f79}
+</style>
+<main>
+<a href="index.html#data-detectives">← Portfolio</a>
+<h1>Resource Allocation Analysis</h1>
+<section><label>Upload CSV<input id="file" type="file" accept=".csv,text/csv"></label><p id="status" role="status">Choose a CSV to begin. Files are processed in this browser.</p><details><summary>Suggested column types</summary><p id="types"></p></details></section>
+<section>
+<h2>Data quality and corrections</h2><p id="quality"></p>
+<div class="controls"><button id="dedupe">Preview removing exact duplicates</button><label>CSV record number<input id="row" type="number" min="2"></label><label>Column<select id="column"></select></label><label>Replacement value<input id="value"></label><label>Reason<input id="reason"></label><button id="edit">Preview edit</button></div>
+<p id="preview" aria-live="polite"></p><div class="controls"><button id="apply" disabled>Apply preview</button><button id="export">Export cleaned CSV</button><button id="log">Export change log</button></div>
+</section>
+<section>
+<h2>Statistics and outliers</h2><label>Numeric column<select id="numeric"></select></label><p id="fences"></p><div class="scroll" id="stats"></div>
+<canvas id="chart" width="760" height="250" role="img" aria-label="Histogram showing the selected numeric field and its outlier fences"></canvas>
+</section>
+<section>
+<h2>Records</h2><div class="controls"><label>Search all fields<input id="search" type="search"></label><label>Filter column<select id="filter"></select></label><label>Exact filter value<input id="term"></label><label>Sort column<select id="sort"></select></label><label>Direction<select id="direction"><option>Ascending</option><option>Descending</option></select></label></div>
+<p id="shown"></p><div class="scroll" id="records"></div>
+</section>
+</main>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+let headers = [], rows = [], types = [], changes = [], pending = null;
+let filename = "records", idIndex = -1;
+const missing = value => !value.trim();
+const numeric = value => !missing(value) && Number.isFinite(Number(value));
+const key = row => JSON.stringify(row.cells);
+const duplicateRows = () => {
+  const seen = new Set();
+  return rows.filter(row => {
+    const signature = key(row);
+    if (seen.has(signature)) return true;
+    seen.add(signature);
+    return false;
+  });
+};
+
+function parseCSV(input) {
+  const records = [];
+  let line = [], value = "", quoted = false;
+  input = input.replace(/^\uFEFF/, "");
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i];
+    if (quoted) {
+      if (char === '"' && input[i + 1] === '"') { value += '"'; i++; }
+      else if (char === '"') quoted = false;
+      else value += char;
+    } else if (char === '"' && value === "") quoted = true;
+    else if (char === ",") { line.push(value); value = ""; }
+    else if (char === "\n" || char === "\r") {
+      if (char === "\r" && input[i + 1] === "\n") i++;
+      records.push([...line, value]); line = []; value = "";
+    } else value += char;
+  }
+  if (quoted) throw Error("A quoted CSV field was left open.");
+  if (line.length || value) records.push([...line, value]);
+  return records;
+}
+function setOptions(id, indexes, empty) {
+  el(id).replaceChildren(...(empty ? [new Option(empty, "")] : []),
+    ...indexes.map(i => new Option(headers[i], i)));
+}
+function isDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const day = new Date(value + "T00:00:00Z");
+  return Number.isFinite(+day) && day.toISOString().slice(0, 10) === value;
+}
+
+el("file").onchange = async () => {
+  const file = el("file").files[0];
+  if (!file) return;
+  try {
+    const [columns, ...records] = parseCSV(await file.text());
+    if (!columns?.length || columns.every(missing)) throw Error("A header row is required.");
+    const nonblank = records.map((cells, i) => ({cells, number:i + 2})).filter(row => row.cells.some(value => !missing(value)));
+    if (nonblank.some(row => row.cells.length !== columns.length)) throw Error("A record has a different number of fields from the header.");
+    headers = columns; rows = nonblank; changes = []; filename = file.name.replace(/\.csv$/i, "");
+    idIndex = headers.findIndex(name => /^(transaction.?id|record.?id|id)$/i.test(name.trim()));
+    const indexes = headers.map((_, i) => i);
+    types = indexes.map(i => {
+      const values = rows.map(row => row.cells[i]).filter(value => !missing(value));
+      if (i !== idIndex && values.length && values.filter(numeric).length / values.length >= .8) return "Number";
+      if (/date/i.test(headers[i]) || (values.length && values.every(isDate))) return "Date";
+      return "Text";
+    });
+    el("types").textContent = headers.map((name, i) => name + " (" + types[i] + ")").join(" · ");
+    setOptions("numeric", indexes.filter(i => types[i] === "Number"), "");
+    for (const name of ["filter", "sort"]) setOptions(name, indexes, "None");
+    setOptions("column", indexes, "");
+    el("search").value = ""; el("term").value = "";
+    showPreview(null); render();
+  } catch (error) { el("status").textContent = "Could not load file. " + error.message; }
+};
+
+function table(container, titles, data) {
+  const t = document.createElement("table");
+  const heading = t.createTHead().insertRow();
+  for (const title of titles) {
+    const cell = document.createElement("th");
+    cell.scope = "col"; cell.textContent = title; heading.append(cell);
+  }
+  const body = t.createTBody();
+  for (const values of data) {
+    const row = body.insertRow();
+    for (const value of values) row.insertCell().textContent = value;
+  }
+  container.replaceChildren(t);
+}
+function renderRecords() {
+  const filter = el("filter").value, sort = el("sort").value;
+  const query = el("search").value.toLowerCase(), term = el("term").value.toLowerCase();
+  const selected = rows.filter(row => row.cells.some(value => value.toLowerCase().includes(query))
+    && (filter === "" || row.cells[filter].toLowerCase() === term));
+  if (sort !== "") {
+    const sign = el("direction").value === "Descending" ? -1 : 1;
+    selected.sort((a,b) => {
+      const left = a.cells[sort], right = b.cells[sort];
+      return sign * (types[sort] === "Number" && numeric(left) && numeric(right) ?
+        Number(left) - Number(right) : left.localeCompare(right, undefined, {numeric:true}));
+    });
+  }
+  el("shown").textContent = selected.length + " matching records";
+  table(el("records"), ["CSV record", ...headers], selected.map(row => [row.number, ...row.cells]));
+}
+for (const name of ["search","term","filter","sort","direction"]) el(name).oninput = renderRecords;
+el("numeric").onchange = renderStats;
+
+function quartile(values, fraction) {
+  const index = (values.length - 1) * fraction, lower = Math.floor(index);
+  return values[lower] + (values[Math.ceil(index)] - values[lower]) * (index - lower);
+}
+function summary(values) {
+  if (!values.length) return ["0", ...Array(8).fill("—")];
+  const total = values.reduce((sum,value) => sum + value, 0), mean = total / values.length;
+  const frequencies = new Map();
+  for (const value of values) frequencies.set(value, (frequencies.get(value) || 0) + 1);
+  const highestFrequency = Math.max(...frequencies.values());
+  const mode = highestFrequency === 1 && frequencies.size > 1 ? "None" :
+    [...frequencies].filter(([,count]) => count === highestFrequency).map(([value]) => value).join(", ");
+  const min = values[0], max = values.at(-1);
+  const deviation = Math.sqrt(values.reduce((sum,value) => sum + (value - mean) ** 2, 0) / values.length);
+  return [values.length,total.toFixed(2),mean.toFixed(2),quartile(values,.5).toFixed(2),mode,min,max,(max-min).toFixed(2),deviation.toFixed(2)];
+}
+function histogram(values, low, high) {
+  const canvas = el("chart"), ctx = canvas.getContext("2d");
+  ctx.clearRect(0,0,760,250);
+  if (!values.length) return;
+  const start = Math.min(values[0],low), end = Math.max(values.at(-1),high,start + 1);
+  const bins = Array(20).fill(0), width = (end-start)/bins.length;
+  for (const value of values) bins[Math.min(bins.length-1,Math.floor((value-start)/width))]++;
+  const peak = Math.max(...bins);
+  ctx.font = "14px system-ui";
+  ctx.fillStyle = "#243f79";
+  bins.forEach((count,i) => ctx.fillRect(50+i*34,210-165*count/peak,31,165*count/peak));
+  ctx.fillText("Records per bin · maximum " + peak,50,22);
+  ctx.fillText(start.toFixed(2),50,235); ctx.fillText(end.toFixed(2),670,235);
+  for (const fence of [low,high]) {
+    const x = 50 + 680 * (fence-start)/(end-start);
+    ctx.strokeStyle = "#a44214"; ctx.setLineDash([5,4]); ctx.beginPath();
+    ctx.moveTo(x,38); ctx.lineTo(x,213); ctx.stroke();
+  }
+}
+function renderStats() {
+  const index = el("numeric").value;
+  const selected = index === "" ? [] : rows.filter(row => numeric(row.cells[index]));
+  const values = selected.map(row => Number(row.cells[index])).sort((a,b) => a-b);
+  if (!values.length) {
+    el("fences").textContent = "No numeric values available."; el("stats").replaceChildren(); histogram([]); return;
+  }
+  const q1 = quartile(values,.25), q3 = quartile(values,.75), iqr = q3-q1;
+  const low = q1-1.5*iqr, high = q3+1.5*iqr;
+  const outside = value => value < low || value > high;
+  const inside = values.filter(value => !outside(value));
+  const flagged = selected.filter(row => outside(Number(row.cells[index])));
+  el("fences").textContent = "Inclusive quartiles " + q1.toFixed(3) + " and " + q3.toFixed(3)
+    + ". Original 1.5×IQR fences " + low.toFixed(3) + " and " + high.toFixed(3)
+    + ". Outliers (" + flagged.length + "): " + flagged.map(row => idIndex < 0 ? row.number : row.cells[idIndex]).join(", ");
+  table(el("stats"), ["Scope","Count","Total","Mean","Median","Mode","Min","Max","Range","Population SD"],
+    [["All numeric values",...summary(values)],["Inside original fences",...summary(inside)]]);
+  histogram(values,low,high);
+}
+function render() {
+  const duplicates = duplicateRows().length;
+  const distinct = new Map();
+  let blanks = 0, invalid = 0;
+  for (const row of rows) {
+    row.cells.forEach((value,i) => {
+      if (missing(value)) blanks++;
+      else if ((types[i] === "Number" && !numeric(value)) || (types[i] === "Date" && !isDate(value))) invalid++;
+    });
+    if (idIndex >= 0 && !missing(row.cells[idIndex])) {
+      const id = row.cells[idIndex].trim();
+      if (!distinct.has(id)) distinct.set(id, new Set());
+      distinct.get(id).add(key(row));
+    }
+  }
+  const conflicts = [...distinct].filter(([,set]) => set.size > 1).map(([id]) => id);
+  el("status").textContent = rows.length + " records · " + headers.length + " columns";
+  el("quality").textContent = duplicates + " exact duplicates · " + blanks + " blank cells · " + invalid
+    + " invalid typed cells · " + (idIndex < 0 ? "No recognized ID column" :
+      conflicts.length + " conflicting IDs" + (conflicts.length ? ": " + conflicts.join(", ") : ""));
+  el("export").disabled = !headers.length || duplicates > 0 || conflicts.length > 0;
+  renderStats(); renderRecords();
+}
+
+function showPreview(action, message = "") {
+  pending = action; el("preview").textContent = message; el("apply").disabled = !action;
+}
+el("dedupe").onclick = () => {
+  const duplicates = new Set(duplicateRows());
+  showPreview(duplicates.size ? () => {
+    rows = rows.filter(row => {
+      if (!duplicates.has(row)) return true;
+      changes.push([row.number,"Entire record",JSON.stringify(row.cells),"Removed","Exact deduplication","Identical to an earlier record"]);
+      return false;
+    });
+  } : null, duplicates.size + " exact duplicates would be removed.");
+};
+el("edit").onclick = () => {
+  const row = rows.find(record => record.number === Number(el("row").value));
+  const index = Number(el("column").value), next = el("value").value, reason = el("reason").value.trim();
+  if (!row || !reason || !headers[index]) { showPreview(null,"Enter a valid record number, column, and reason."); return; }
+  const prior = row.cells[index];
+  if (prior === next) { showPreview(null,"The value is unchanged."); return; }
+  showPreview(() => {
+    row.cells[index] = next;
+    changes.push([row.number,headers[index],prior,next,"Manual edit",reason]);
+  }, "Record " + row.number + " · " + headers[index] + " · " + JSON.stringify(prior) + " → " + JSON.stringify(next));
+};
+el("apply").onclick = () => { if (pending) { pending(); showPreview(null,"Changes applied."); render(); } };
+function download(name, data) {
+  const csv = data.map(row => row.map(value => '"' + String(value).replaceAll('"','""') + '"').join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=UTF-8"}));
+  const anchor = document.createElement("a"); anchor.href = url; anchor.download = name;
+  anchor.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
+}
+el("export").onclick = () => download(filename + "_cleaned.csv",[headers,...rows.map(row => row.cells)]);
+el("log").onclick = () => download(filename + "_change_log.csv",
+  [["CSV record","Field","Original","New","Method","Reason"],...changes]);
+el("export").disabled = true;
+</script>
+</html>
