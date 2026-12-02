@@ -5,105 +5,96 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Jagrit Dawadi | Student Portfolio</title>
   <style>
+    :root {
+      color-scheme: dark;
+      --ink: #edf4ff;
+      --muted: #b5c3da;
+      --accent: #91f0da;
+      --line: #304159;
+      --panel: #14223a;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
     body {
-      font-family: Arial, Helvetica, sans-serif;
-      line-height: 1.6;
-      color: #1f2937;
-      background: #f7f8fc;
+      font: 1rem/1.7 system-ui, sans-serif;
+      color: var(--ink);
+      background: radial-gradient(ellipse at 95% 35%, #192c49, transparent 45%),
+                  linear-gradient(155deg, #101d32, #0a1424 65%);
     }
+    a { color: var(--accent); text-underline-offset: .23em; }
+    a:hover { color: #d4fff4; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
     nav {
-      background: #111827;
-      color: white;
-      padding: 16px 8%;
+      position: sticky;
+      top: 0;
+      z-index: 2;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      position: sticky;
-      top: 0;
+      gap: .7rem 2rem;
+      padding: .9rem max(5vw, calc((100vw - 1080px) / 2));
+      background: #0d182bf2;
+      border-bottom: 1px solid var(--line);
     }
-    nav strong { font-size: 1.15rem; }
-    nav a {
-      color: #e5e7eb;
-      text-decoration: none;
-      margin-left: 18px;
-    }
-    nav a:hover { color: white; }
+    nav strong { white-space: nowrap; }
+    nav div { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; }
+    nav a { color: var(--muted); text-decoration: none; font-size: .9rem; }
     .hero {
-      min-height: 68vh;
-      display: flex;
+      min-height: 33rem;
+      display: grid;
       align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 70px 20px;
-      background: linear-gradient(135deg, #eef2ff, #ffffff);
+      padding: clamp(4rem, 12vw, 8rem) 5vw;
+      border-bottom: 1px solid var(--line);
+      background:
+        radial-gradient(ellipse at 82% 28%, #2c697b91, transparent 47%),
+        radial-gradient(ellipse at 100% 95%, #51458aaa, transparent 55%),
+        linear-gradient(90deg, #091628d9 8%, transparent 88%),
+        repeating-linear-gradient(0deg, #91b6df19 0 1px, transparent 1px 44px),
+        repeating-linear-gradient(90deg, #91b6df19 0 1px, transparent 1px 44px),
+        #112744;
     }
-    .hero h1 {
-      font-size: clamp(2.5rem, 7vw, 4.8rem);
-      color: #111827;
-      margin-bottom: 10px;
-    }
-    .hero h2 {
-      font-size: 1.35rem;
-      font-weight: normal;
-      color: #4f46e5;
-      margin-bottom: 20px;
-    }
-    .hero p {
-      max-width: 650px;
-      margin: auto;
-      color: #4b5563;
-      font-size: 1.05rem;
-    }
+    .hero > div { width: min(100%, 1080px); margin: auto; }
+    .hero h1 { font-size: clamp(3rem, 9vw, 7rem); letter-spacing: -.068em; line-height: 1; }
+    .hero h2 { color: var(--accent); font-size: 1rem; letter-spacing: .16em; text-transform: uppercase; margin: 1.3rem 0; }
+    .hero p { max-width: 54ch; color: var(--muted); font-size: 1.08rem; }
     .button {
       display: inline-block;
-      margin-top: 28px;
-      padding: 12px 22px;
-      border-radius: 8px;
-      background: #4f46e5;
-      color: white;
+      margin-top: 1.75rem;
+      padding: .7rem 1.2rem;
+      border-radius: .5rem;
+      background: var(--accent);
+      color: #0b2826;
       text-decoration: none;
+      font-weight: 700;
     }
-    main {
-      max-width: 1000px;
-      margin: auto;
-      padding: 25px 20px 70px;
+    .button:hover { background: #d4fff4; color: #0b2826; }
+    main { width: min(90%, 1080px); margin: auto; padding: 1rem 0 4rem; }
+    section { padding: 2rem 0; scroll-margin-top: 6rem; }
+    section h2 { font-size: clamp(1.6rem, 4vw, 2.4rem); letter-spacing: -.035em; margin-bottom: .9rem; }
+    .card, #legacy-quest {
+      padding: clamp(1rem, 3vw, 1.6rem);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: .9rem;
+      box-shadow: 0 .75rem 2rem #060d1c33;
     }
-    section { padding: 55px 0; }
-    section h2 {
-      font-size: 2rem;
-      color: #111827;
-      margin-bottom: 20px;
+    .card p, #legacy-quest p { color: var(--muted); }
+    .card a, #legacy-quest a { display: inline-block; margin-top: .35rem; }
+    #projects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; }
+    #projects h2 { grid-column: 1 / -1; margin-bottom: .05rem; }
+    #data-detectives .card { border-left: 3px solid var(--accent); }
+    .skills { display: flex; flex-wrap: wrap; gap: .55rem; }
+    .skill { padding: .32rem .75rem; border-radius: 2rem; background: #20344c; color: #dcecff; }
+    #legacy-quest { margin-top: 1rem; }
+    footer { text-align: center; padding: 1.6rem 5vw; color: var(--muted); border-top: 1px solid var(--line); }
+    @media (max-width: 700px) {
+      nav { flex-direction: column; align-items: flex-start; }
+      .hero { min-height: 28rem; }
+      #projects { grid-template-columns: 1fr; }
+      section { scroll-margin-top: 8rem; }
     }
-    .card {
-      background: white;
-      padding: 25px;
-      border-radius: 12px;
-      margin-bottom: 18px;
-      box-shadow: 0 5px 20px rgba(0,0,0,.06);
-    }
-    .card h3 { margin-bottom: 8px; color: #111827; }
-    .skills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-    .skill {
-      background: #eef2ff;
-      color: #3730a3;
-      padding: 9px 14px;
-      border-radius: 999px;
-    }
-    footer {
-      text-align: center;
-      padding: 30px 20px;
-      background: #111827;
-      color: #d1d5db;
-    }
-    @media (max-width: 650px) {
-      nav { flex-direction: column; gap: 8px; }
-      nav a { margin: 0 7px; font-size: .9rem; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
     }
   </style>
 </head>
@@ -200,7 +191,7 @@
       <p>You can view my current and future projects through my GitHub profile and portfolio.</p>
     </div>
   </section>
-  <section id="legacy-quest" style="max-width:900px; margin:40px auto; padding:30px; background:#ffffff; border-radius:12px; box-shadow:0 4px 15px #0001;">
+  <section id="legacy-quest">
   <h2>Legacy Quest - Game Assignment</h2>
   <p>
     Legacy Quest is a 2D fantasy forest adventure game.
